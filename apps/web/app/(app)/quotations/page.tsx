@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Badge, Button, Card, ErrorText, Input, PageHeader, Select, Table } from '@/components/ui';
 import { useCan } from '@/lib/auth';
 import { fmtDate, inr, label } from '@/lib/format';
-import { useApi } from '@/lib/useApi';
+import {usePagedList} from '@/components/Pager';
 
 const STATUSES = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'CONVERTED'];
 
@@ -13,7 +13,7 @@ export default function QuotationsPage() {
   const [term, setTerm] = useState('');
   const [status, setStatus] = useState('');
   useEffect(() => { const t = setTimeout(() => setTerm(q), 250); return () => clearTimeout(t); }, [q]);
-  const { data, error } = useApi<any[]>(`/quotations?q=${encodeURIComponent(term)}&status=${status}`);
+  const { data, error, pager } = usePagedList(`/quotations?q=${encodeURIComponent(term)}&status=${status}`);
   const can = useCan();
   return (
     <>
@@ -33,7 +33,7 @@ export default function QuotationsPage() {
               <td>{fmtDate(r.validUntil)}</td><td><Badge status={r.status} /></td>
             </tr>
           ))}
-        </Table>
+        </Table>{pager}
       </Card>
     </>
   );

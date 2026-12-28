@@ -134,6 +134,8 @@ enum DocumentKind {
 // ─────────────────────────────────────────────
 
 model Company {
+  leads Lead[]
+  movements StockMovement[]
   id           String  @id @default(cuid())
   name         String
   legalName    String?
@@ -210,6 +212,7 @@ model Membership {
 // ─────────────────────────────────────────────
 
 model Customer {
+  leads Lead[]
   id           String   @id @default(cuid())
   companyId    String
   name         String
@@ -259,6 +262,8 @@ model Site {
 // ─────────────────────────────────────────────
 
 model Product {
+  cost ProductCost?
+  movements StockMovement[]
   id            String          @id @default(cuid())
   companyId     String
   sku           String?
@@ -401,6 +406,10 @@ model Quotation {
 }
 
 model QuotationVersion {
+  estimate QuoteCost?
+  validUntil DateTime?
+  lumpSum Boolean?
+  installedKw Decimal? @db.Decimal(10,3)
   id           String     @id @default(cuid())
   quotationId  String
   version      Int        // 1, 2, 3…
@@ -450,6 +459,7 @@ model QuotationVersion {
 }
 
 model QuotationLine {
+  category ProductCategory?
   id            String   @id @default(cuid())
   versionId     String
   productId     String?
@@ -605,6 +615,10 @@ model CreditNote {
 // ─────────────────────────────────────────────
 
 model Project {
+  engineer String?
+  targetDate DateTime?
+  notes String?
+  movements StockMovement[]
   id                  String        @id @default(cuid())
   companyId           String
   customerId          String
@@ -660,4 +674,60 @@ model AuditLog {
   user    User?   @relation(fields: [userId], references: [id])
 
   @@index([companyId, entity, entityId])
+}
+
+model ProductCost {
+  productId String @id
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  price Decimal @db.Decimal(14,2)
+}
+
+model QuoteCost {
+  versionId String @id
+  version QuotationVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  amount Decimal @db.Decimal(14,2)
+  missing Int
+}
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  SURVEY
+  QUOTED
+  NEGOTIATION
+  WON
+  LOST
+}
+
+model Lead {
+  id String @id @default(cuid())
+  companyId String
+  company Company @relation(fields: [companyId], references: [id])
+  customerId String?
+  customer Customer? @relation(fields: [customerId], references: [id])
+  name String
+  phone String
+  source String?
+  owner String?
+  stage LeadStage @default(NEW)
+  followUp DateTime?
+  notes String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([companyId, followUp])
+}
+
+model StockMovement {
+  id String @id @default(cuid())
+  companyId String
+  company Company @relation(fields: [companyId], references: [id])
+  productId String
+  product Product @relation(fields: [productId], references: [id])
+  projectId String?
+  project Project? @relation(fields: [projectId], references: [id])
+  quantity Decimal @db.Decimal(14,3)
+  serial String?
+  reference String?
+  createdAt DateTime @default(now())
+  @@index([companyId, productId, serial])
 }

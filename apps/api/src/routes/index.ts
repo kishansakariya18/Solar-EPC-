@@ -1,3 +1,9 @@
+import * as ops from '../services/operations.service';
+import { ledger, receipt, report } from '../services/reports.service';
+import { renderReceipt } from '@solar-epc/pdf';
+import { htmlToPdf } from '../services/pdf.service';
+import type { BuyerSnapshot, SellerSnapshot } from '../lib/snapshots';
+
 import { Router } from 'express';
 import { authCtl, catalogueCtl, companyCtl, customerCtl, invoiceCtl, quotationCtl, settingsCtl } from '../controllers';
 import { authenticate, requireRole } from '../middleware/auth';
@@ -56,3 +62,41 @@ router.post('/invoices/:id/issue', accounts, invoiceCtl.issue);
 router.post('/invoices/:id/payments', accounts, invoiceCtl.addPayment);
 router.post('/invoices/:id/credit-notes', accounts, invoiceCtl.creditNote);
 router.get('/invoices/:id/document', invoiceCtl.document);
+
+router.get('/leads', sales, async (req, res) => {
+  res.json(await ops.leads(req.auth));
+});
+router.post('/leads', sales, async (req, res) => {
+  res.status(201).json(await ops.saveLead(req.auth, req.body));
+});
+router.put('/leads/:id', sales, async (req, res) => {
+  res.json(await ops.saveLead(req.auth, req.body, String(req.params.id)));
+});
+router.get('/projects', async (req, res) => {
+  res.json(await ops.projects(req.auth));
+});
+router.post('/projects/from/:id', sales, async (req, res) => {
+  res.json(await ops.startProject(req.auth, String(req.params.id)));
+});
+router.put('/projects/:id', sales, async (req, res) => {
+  res.json(await ops.updateProject(req.auth, String(req.params.id), req.body));
+});
+router.get('/inventory', async (req, res) => {
+  res.json(await ops.inventory(req.auth));
+});
+router.post('/inventory', admin, async (req, res) => {
+  res.status(201).json(await ops.moveStock(req.auth, req.body));
+});
+router.get('/reports', async (req, res) => {
+  res.json(await report(req.auth, req.query.summary === '1'));
+});
+router.get('/customers/:id/ledger', accounts, async (req, res) => {
+  res.json(await ledger(req.auth, String(req.params.id)));
+});
+router.get('/payments/:id/receipt', accounts, async (req, res) => {
+  const p = await receipt(req.auth, String(req.params.id));
+  const seller = p.invoice.sellerSnapshot as unknown as SellerSnapshot;
+  const buyer = p.invoice.buyerSnapshot as unknown as BuyerSnapshot;
+  const pdf = await htmlToPdf(renderReceipt(seller, buyer.name, p.invoice.number!, p));
+  res.type('application/pdf').set('Content-Disposition', `inline; filename="Receipt-${p.id}.pdf"`).send(pdf);
+});

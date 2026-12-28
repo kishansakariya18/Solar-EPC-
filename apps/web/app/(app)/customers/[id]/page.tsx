@@ -1,5 +1,6 @@
 'use client';
 import { stateLabel } from '@solar-epc/core';
+import {CustomerLedger} from '@/components/Ledger';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -73,6 +74,7 @@ export default function CustomerPage() {
           ))}
         </Table>
       </Card>
+      {can.accounts && <CustomerLedger id={id}/>}
       {editing && <Modal title="Edit customer" onClose={() => setEditing(false)}><CustomerForm initial={c} onSaved={() => { setEditing(false); reload(); }} /></Modal>}
       {siteModal && <SiteModal customerId={c.id} site={siteModal.site} onClose={() => setSiteModal(null)} onDone={() => { setSiteModal(null); reload(); }} />}
     </>

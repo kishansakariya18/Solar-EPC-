@@ -5,13 +5,13 @@ import { useEffect, useState } from 'react';
 import { CustomerForm } from '@/components/CustomerForm';
 import { Button, Card, ErrorText, Input, Modal, PageHeader, Table } from '@/components/ui';
 import { useCan } from '@/lib/auth';
-import { useApi } from '@/lib/useApi';
+import {usePagedList} from '@/components/Pager';
 
 export default function CustomersPage() {
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   useEffect(() => { const t = setTimeout(() => setTerm(q), 250); return () => clearTimeout(t); }, [q]);
-  const { data, error } = useApi<any[]>(`/customers?q=${encodeURIComponent(term)}`);
+  const { data, error, pager } = usePagedList(`/customers?q=${encodeURIComponent(term)}`);
   const [adding, setAdding] = useState(false);
   const can = useCan();
   const router = useRouter();
@@ -28,7 +28,7 @@ export default function CustomersPage() {
               <td>{c.phone}</td><td>{c.city}</td><td>{c.sites.length}</td><td>{c._count.quotations}</td>
             </tr>
           ))}
-        </Table>
+        </Table>{pager}
       </Card>
       {adding && <Modal title="Add customer" onClose={() => setAdding(false)}><CustomerForm onSaved={(c) => router.push(`/customers/${c.id}`)} /></Modal>}
     </>

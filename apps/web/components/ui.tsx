@@ -40,7 +40,7 @@ export function Field({ label, hint, children, className }: { label: string; hin
 
 export function Card({ title, action, children, className }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cx('rounded-lg border border-line bg-white', className)}>
+    <section className={cx('min-w-0 rounded-lg border border-line bg-white', className)}>
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <h2 className="font-display text-base font-semibold text-navy">{title}</h2>

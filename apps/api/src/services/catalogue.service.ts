@@ -7,12 +7,20 @@ import type { kitSchema, productSchema } from '../schemas';
 export const listProducts = (ctx: Ctx, includeInactive = false) =>
   prisma.product.findMany({
     where: { companyId: ctx.companyId, ...(includeInactive ? {} : { isActive: true }) },
+    include: { cost: ctx.role !== 'SALES' },
     orderBy: [{ category: 'asc' }, { name: 'asc' }],
   });
 
 export function createProduct(ctx: Ctx, data: z.infer<typeof productSchema>) {
   return prisma.$transaction(async (tx) => {
-    const p = await tx.product.create({ data: { ...data, companyId: ctx.companyId } });
+    const { purchasePrice, ...fields } = data;
+    const p = await tx.product.create({
+      data: {
+        ...fields,
+        companyId: ctx.companyId,
+        cost: purchasePrice == null ? undefined : { create: { price: purchasePrice } },
+      },
+    });
     await audit(tx, ctx, 'Product', p.id, 'CREATE');
     return p;
   });
@@ -22,7 +30,15 @@ export async function updateProduct(ctx: Ctx, id: string, data: z.infer<typeof p
   const existing = await prisma.product.findFirst({ where: { id, companyId: ctx.companyId } });
   if (!existing) throw notFound('Product');
   return prisma.$transaction(async (tx) => {
-    const p = await tx.product.update({ where: { id }, data });
+    const { purchasePrice, ...fields } = data;
+    const p = await tx.product.update({ where: { id }, data: fields });
+    if (purchasePrice === null) await tx.productCost.deleteMany({ where: { productId: id } });
+    else if (purchasePrice !== undefined)
+      await tx.productCost.upsert({
+        where: { productId: id },
+        create: { productId: id, price: purchasePrice },
+        update: { price: purchasePrice },
+      });
     await audit(tx, ctx, 'Product', id, 'UPDATE', data);
     return p;
   });
@@ -31,7 +47,11 @@ export async function updateProduct(ctx: Ctx, id: string, data: z.infer<typeof p
 const kitInclude = { items: { orderBy: { sortOrder: 'asc' as const }, include: { product: true } } };
 
 export const listKits = (ctx: Ctx) =>
-  prisma.kit.findMany({ where: { companyId: ctx.companyId, isActive: true }, orderBy: { name: 'asc' }, include: kitInclude });
+  prisma.kit.findMany({
+    where: { companyId: ctx.companyId, isActive: true },
+    orderBy: { name: 'asc' },
+    include: kitInclude,
+  });
 
 async function checkProducts(ctx: Ctx, ids: string[]) {
   const count = await prisma.product.count({ where: { companyId: ctx.companyId, id: { in: ids } } });
@@ -40,7 +60,10 @@ async function checkProducts(ctx: Ctx, ids: string[]) {
 
 export async function createKit(ctx: Ctx, input: z.infer<typeof kitSchema>) {
   const { items, ...data } = input;
-  await checkProducts(ctx, items.map((i) => i.productId));
+  await checkProducts(
+    ctx,
+    items.map((i) => i.productId),
+  );
   return prisma.$transaction(async (tx) => {
     const kit = await tx.kit.create({
       data: { ...data, companyId: ctx.companyId, items: { create: items.map((it, i) => ({ ...it, sortOrder: i })) } },
@@ -55,7 +78,10 @@ export async function updateKit(ctx: Ctx, id: string, input: z.infer<typeof kitS
   const existing = await prisma.kit.findFirst({ where: { id, companyId: ctx.companyId } });
   if (!existing) throw notFound('Kit');
   const { items, ...data } = input;
-  await checkProducts(ctx, items.map((i) => i.productId));
+  await checkProducts(
+    ctx,
+    items.map((i) => i.productId),
+  );
   return prisma.$transaction(async (tx) => {
     await tx.kitItem.deleteMany({ where: { kitId: id } });
     const kit = await tx.kit.update({

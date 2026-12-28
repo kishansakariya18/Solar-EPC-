@@ -58,3 +58,17 @@ export async function openDocument(path: string) {
     throw e;
   }
 }
+
+export async function documentFile(path:string, name:string) {
+  const res=await request('GET',path);
+  return new File([await res.blob()],name.replace(/[^a-zA-Z0-9_.-]/g,'_')+'.pdf',{type:'application/pdf'});
+}
+
+export function download(blob:Blob,name:string){
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=name;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}

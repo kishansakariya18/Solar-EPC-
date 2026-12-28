@@ -117,7 +117,7 @@ export default function InvoicePage() {
 
       <div className="space-y-4">
         {draft && can.accounts && <DraftEditor key={inv.updatedAt} invoice={inv} onDone={reload} />}
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <Card title="Lines">
             <Table head={['Description', 'HSN/SAC', { label: 'Taxable value', num: true }, { label: 'GST', num: true }, ...(inv.isInterState ? [{ label: 'IGST', num: true }] : [{ label: 'CGST', num: true }, { label: 'SGST', num: true }]), { label: 'Amount', num: true }]}>
               {inv.lines.map((l: any) => (
@@ -148,8 +148,8 @@ export default function InvoicePage() {
         {!draft && (
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title="Payments">
-              <Table head={['Date', 'Mode', 'Reference', { label: 'Amount', num: true }]} empty={inv.payments.length === 0}>
-                {inv.payments.map((p: any) => <tr key={p.id}><td>{fmtDate(p.receivedOn)}</td><td>{({ UPI: 'UPI', NEFT_RTGS: 'NEFT / RTGS', CHEQUE: 'Cheque', CASH: 'Cash', RAZORPAY: 'Razorpay' } as Record<string, string>)[p.mode]}</td><td>{p.reference ?? '—'}</td><td className="num">{inr(p.amount)}</td></tr>)}
+              <Table head={['Date', 'Mode', 'Reference', { label: 'Amount', num: true },'']} empty={inv.payments.length === 0}>
+                {inv.payments.map((p: any) => <tr key={p.id}><td>{fmtDate(p.receivedOn)}</td><td>{({ UPI: 'UPI', NEFT_RTGS: 'NEFT / RTGS', CHEQUE: 'Cheque', CASH: 'Cash', RAZORPAY: 'Razorpay' } as Record<string, string>)[p.mode]}</td><td>{p.reference ?? '—'}</td><td className="num">{inr(p.amount)}</td><td>{can.accounts && <Button variant="ghost" size="sm" onClick={()=>act.run(()=>openDocument('/payments/'+p.id+'/receipt'))}>Receipt PDF</Button>}</td></tr>)}
               </Table>
             </Card>
             {isTax && (

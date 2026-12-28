@@ -12,6 +12,10 @@ import * as settings from '../services/settings.service';
 
 type H = (req: Request, res: Response) => Promise<unknown>;
 const id = (req: Request, key = 'id') => String(req.params[key]);
+const pageOffset = (req:Request) => {
+  const page = Number(req.query.page);
+  return Number.isInteger(page) && page>0 && page<1000000 ? (page-1)*50 : undefined;
+};
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
 async function sendDocument(req: Request, res: Response, html: string, filename: string) {
@@ -37,7 +41,7 @@ export const companyCtl = {
 };
 
 export const customerCtl = {
-  list: (async (req, res) => res.json(await customers.listCustomers(req.auth, str(req.query.q)))) as H,
+  list: (async (req, res) => res.json(await customers.listCustomers(req.auth, str(req.query.q),pageOffset(req)))) as H,
   get: (async (req, res) => res.json(await customers.getCustomer(req.auth, id(req)))) as H,
   create: (async (req, res) => res.status(201).json(await customers.createCustomer(req.auth, s.customerSchema.parse(req.body)))) as H,
   update: (async (req, res) => res.json(await customers.updateCustomer(req.auth, id(req), s.customerSchema.parse(req.body)))) as H,
@@ -64,7 +68,7 @@ export const settingsCtl = {
 };
 
 export const quotationCtl = {
-  list: (async (req, res) => res.json(await quotations.listQuotations(req.auth, { q: str(req.query.q), status: str(req.query.status) as QuotationStatus | undefined }))) as H,
+  list: (async (req, res) => res.json(await quotations.listQuotations(req.auth, { skip:pageOffset(req),q: str(req.query.q), status: str(req.query.status) as QuotationStatus | undefined }))) as H,
   get: (async (req, res) => res.json(await quotations.getQuotation(req.auth, id(req)))) as H,
   create: (async (req, res) => res.status(201).json(await quotations.createQuotation(req.auth, s.quotationCreateSchema.parse(req.body)))) as H,
   revise: (async (req, res) => res.status(201).json(await quotations.reviseQuotation(req.auth, id(req), s.quotationVersionSchema.parse(req.body)))) as H,
@@ -73,12 +77,12 @@ export const quotationCtl = {
     const version = Number(req.params.version);
     const doc = await pdf.quotationDoc(req.auth, id(req), version);
     const { renderQuotationHtml } = await import('@solar-epc/pdf');
-    await sendDocument(req, res, renderQuotationHtml(doc), `Quotation-${doc.number}-v${version}`);
+    await sendDocument(req, res, renderQuotationHtml(doc, req.query.template === "premium"), `Quotation-${doc.number}-v${version}`);
   }) as H,
 };
 
 export const invoiceCtl = {
-  list: (async (req, res) => res.json(await invoices.listInvoices(req.auth, { status: str(req.query.status) as InvoiceStatus | undefined, type: str(req.query.type) as InvoiceType | undefined }))) as H,
+  list: (async (req, res) => res.json(await invoices.listInvoices(req.auth, { skip:pageOffset(req),q:str(req.query.q),status: str(req.query.status) as InvoiceStatus | undefined, type: str(req.query.type) as InvoiceType | undefined }))) as H,
   get: (async (req, res) => res.json(await invoices.getInvoice(req.auth, id(req)))) as H,
   create: (async (req, res) => res.status(201).json(await invoices.createFromQuotation(req.auth, s.invoiceCreateSchema.parse(req.body)))) as H,
   update: (async (req, res) => res.json(await invoices.updateDraft(req.auth, id(req), s.invoiceUpdateSchema.parse(req.body)))) as H,

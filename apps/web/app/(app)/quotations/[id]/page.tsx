@@ -1,4 +1,6 @@
 'use client';
+import {Profit} from '@/components/Profit';
+import {ShareQuote} from '@/components/ShareQuote';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -8,9 +10,13 @@ import { useCan } from '@/lib/auth';
 import { UNIT_LABEL, fmtDate, inr } from '@/lib/format';
 import { useAction, useApi } from '@/lib/useApi';
 
+function availableTypes(q:any){
+  return ['TAX_INVOICE','PROFORMA'].filter(type=>!q.versions.some((v:any)=>v.invoices.some((i:any)=>i.type===type && i.status!=='CANCELLED')));
+}
+
 function InvoiceModal({ quotation, onClose }: { quotation: any; onClose: () => void }) {
   const router = useRouter();
-  const [type, setType] = useState('TAX_INVOICE');
+  const [type, setType] = useState(availableTypes(quotation)[0]);
   const [milestoneLabel, setMilestoneLabel] = useState('');
   const { busy, error, run } = useAction();
   const v = quotation.versions[0];
@@ -18,7 +24,7 @@ function InvoiceModal({ quotation, onClose }: { quotation: any; onClose: () => v
     <Modal title="Create invoice" onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(async () => { const inv = await api.post('/invoices', { quotationId: quotation.id, version: v.version, type, milestoneLabel }); router.push(`/invoices/${inv.id}`); }); }}>
         <p className="text-sm text-muted">From {quotation.number} v{v.version}: contract value {inr(v.contractValue)}. The invoice starts as a draft; it gets its number when you issue it.</p>
-        <Field label="Invoice type"><Select value={type} onChange={(e) => setType(e.target.value)}><option value="TAX_INVOICE">Tax invoice</option><option value="PROFORMA">Proforma invoice</option></Select></Field>
+        <Field label="Invoice type"><Select value={type} onChange={(e) => setType(e.target.value)}>{availableTypes(quotation).map(t=><option key={t} value={t}>{t==='TAX_INVOICE'?'Tax invoice':'Proforma invoice'}</option>)}</Select></Field>
         <Field label="Milestone (optional)" hint="Printed on the invoice, e.g. Final / On commissioning"><Input value={milestoneLabel} onChange={(e) => setMilestoneLabel(e.target.value)} /></Field>
         {type === 'TAX_INVOICE' && quotation.status !== 'CONVERTED' && <p className="text-xs text-muted">Creating a tax invoice marks this quotation as converted; it can no longer be revised.</p>}
         <ErrorText>{error}</ErrorText>
@@ -29,6 +35,7 @@ function InvoiceModal({ quotation, onClose }: { quotation: any; onClose: () => v
 }
 
 export default function QuotationPage() {
+  const router=useRouter();
   const { id } = useParams<{ id: string }>();
   const { data: q, error, loading, reload } = useApi(`/quotations/${id}`);
   const [versionNo, setVersionNo] = useState<number | null>(null);
@@ -47,13 +54,19 @@ export default function QuotationPage() {
 
   return (
     <>
-      <PageHeader title={q.number} sub={<><Link className="underline" href={`/customers/${q.customerId}`}>{q.customer.name}</Link> · {Number(v.systemSizeKw)} kW · valid until {fmtDate(q.validUntil)}</>}>
+      <PageHeader title={q.number} sub={<><Link className="underline" href={`/customers/${q.customerId}`}>{q.customer.name}</Link> · {Number(v.systemSizeKw)} kW · valid until {fmtDate(v.validUntil)}</>}>
         <Badge status={q.status} />
         <Button variant="outline" disabled={act.busy} onClick={() => act.run(() => openDocument(`/quotations/${q.id}/versions/${v.version}/document`))}>PDF v{v.version}</Button>
-        {can.sales && !locked && <Link href={`/quotations/${q.id}/revise`}><Button variant="outline">Revise</Button></Link>}
-        {can.sales && q.status === 'DRAFT' && <Button disabled={act.busy} onClick={() => setStatus('SENT')}>Mark as sent</Button>}
-        {can.sales && q.status === 'SENT' && <><Button variant="danger" disabled={act.busy} onClick={() => setStatus('REJECTED')}>Rejected</Button><Button disabled={act.busy} onClick={() => setStatus('ACCEPTED')}>Accepted</Button></>}
-        {can.accounts && (q.status === 'ACCEPTED' || locked) && <Button onClick={() => setInvoicing(true)}>Create invoice</Button>}
+        <Button variant="outline" disabled={act.busy} onClick={()=>act.run(()=>openDocument(`/quotations/${q.id}/versions/${v.version}/document?template=premium`))}>Proposal PDF</Button>
+        <ShareQuote key={v.id} quote={q} version={v} path={`/quotations/${q.id}/versions/${v.version}/document`}/>
+        {isLatest && can.sales && (q.status==='ACCEPTED'||locked) && <Button variant="outline" disabled={act.busy} onClick={()=>act.run(async()=>{
+          const project=await api.post('/projects/from/'+q.id);
+          router.push('/projects#'+project.id);
+        })}>{q.project?'Open project':'Start project'}</Button>}
+        {isLatest && can.sales && !locked && !q.project && <Link href={`/quotations/${q.id}/revise`}><Button variant="outline">Revise</Button></Link>}
+        {isLatest && can.sales && q.status === 'DRAFT' && <Button disabled={act.busy} onClick={() => setStatus('SENT')}>Mark as sent</Button>}
+        {isLatest && can.sales && q.status === 'SENT' && <><Button variant="danger" disabled={act.busy} onClick={() => setStatus('REJECTED')}>Rejected</Button><Button disabled={act.busy} onClick={() => setStatus('ACCEPTED')}>Accepted</Button></>}
+        {isLatest && can.accounts && availableTypes(q).length>0 && (q.status === 'ACCEPTED' || locked) && <Button onClick={() => setInvoicing(true)}>Create invoice</Button>}
       </PageHeader>
       <ErrorText>{act.error}</ErrorText>
 
@@ -70,7 +83,7 @@ export default function QuotationPage() {
         </div>
       )}
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Card title={`Bill of materials · v${v.version}`}>
           <Table head={['#', 'Item', 'Specification', { label: 'Qty', num: true }, 'Unit', { label: 'Amount', num: true }]}>
             {v.lines.map((l: any, i: number) => (
@@ -94,6 +107,7 @@ export default function QuotationPage() {
             {Number(v.subsidyAmount) > 0 && <div className="flex justify-between border-b border-line/70 px-3 py-2"><span>Less: subsidy</span><span className="tabular-nums">– {inr(v.subsidyAmount, 0)}</span></div>}
             <div className="flex justify-between bg-navy px-3 py-3 font-semibold text-white"><span>Effective cost</span><span className="tabular-nums">{inr(v.netCostToCustomer, 0)}</span></div>
           </div>
+          {v.estimate && <Profit value={v.contractValue} estimate={v.estimate}/>}
           <Card title="Details">
             <dl className="space-y-1 text-sm">
               <div className="flex justify-between gap-3"><dt className="text-muted">Created</dt><dd>{fmtDate(v.createdAt)}</dd></div>
@@ -106,7 +120,7 @@ export default function QuotationPage() {
             <Card title="Invoices">
               <ul className="space-y-2 text-sm">
                 {invoices.map((i: any) => (
-                  <li key={i.id} className="flex items-center justify-between gap-2">
+                  <li key={i.id} className="flex flex-wrap items-center justify-between gap-2">
                     <Link className="font-medium text-navy underline" href={`/invoices/${i.id}`}>{i.number ?? (i.type === 'PROFORMA' ? 'Draft proforma' : 'Draft invoice')}</Link>
                     <span className="flex items-center gap-2"><span className="tabular-nums">{inr(i.total, 0)}</span><Badge status={i.status} /></span>
                   </li>

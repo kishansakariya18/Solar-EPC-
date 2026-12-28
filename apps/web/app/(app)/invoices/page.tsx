@@ -1,21 +1,23 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Badge, Card, ErrorText, PageHeader, Select, Table } from '@/components/ui';
+import { Input,Badge, Card, ErrorText, PageHeader, Select, Table } from '@/components/ui';
 import { fmtDate, inr, label } from '@/lib/format';
-import { useApi } from '@/lib/useApi';
+import {usePagedList} from '@/components/Pager';
 
 const STATUSES = ['DRAFT', 'ISSUED', 'PARTIALLY_PAID', 'PAID', 'CANCELLED'];
 
 export default function InvoicesPage() {
+  const [q,search]=useState('');
   const [status, setStatus] = useState('');
   const [type, setType] = useState('');
-  const { data, error } = useApi<any[]>(`/invoices?status=${status}&type=${type}`);
+  const { data, error, pager } = usePagedList(`/invoices?q=${encodeURIComponent(q)}&status=${status}&type=${type}`);
   return (
     <>
       <PageHeader title="Invoices" sub="Create an invoice from an accepted quotation" />
       <Card>
         <div className="mb-3 flex flex-wrap gap-2">
+          <Input placeholder="Search invoice or customer" className="max-w-xs" value={q} onChange={e=>search(e.target.value)}/>
           <Select className="w-44" value={type} onChange={(e) => setType(e.target.value)} aria-label="Type"><option value="">All types</option><option value="TAX_INVOICE">Tax invoices</option><option value="PROFORMA">Proforma invoices</option></Select>
           <Select className="w-44" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}</Select>
         </div>
@@ -32,7 +34,7 @@ export default function InvoicesPage() {
               </tr>
             );
           })}
-        </Table>
+        </Table>{pager}
       </Card>
     </>
   );

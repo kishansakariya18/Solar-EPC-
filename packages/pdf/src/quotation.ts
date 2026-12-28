@@ -48,7 +48,7 @@ export function sellerHeader(s: SellerDoc, extraLine?: string): string {
   </div>`;
 }
 
-export function renderQuotationHtml(d: QuotationDoc): string {
+export function renderQuotationHtml(d: QuotationDoc, premium = false): string {
   const b = d.buyer;
   const buyerLines = [
     ...b.addressLines.map(esc),
@@ -81,6 +81,27 @@ export function renderQuotationHtml(d: QuotationDoc): string {
       <div class="row final"><span>Effective cost to you</span><span>${inr(d.netCost)}</span></div>` : ''}
     </div>`;
 
+  const cover = premium ? `<section class="page">
+    ${sellerHeader(d.seller)}
+    <div style="margin:12mm 0 6mm;background:var(--navy);color:white;padding:12mm;border-radius:12px;overflow-wrap:anywhere">
+      <div style="color:#ffcb50;letter-spacing:2px;font-weight:bold">SOLAR PROPOSAL · ${esc(d.number)} / V${d.version}</div>
+      <h1 style="color:white;font-size:27pt;margin:10mm 0 4mm">${esc(d.system.title)}</h1>
+      <div style="font-size:15pt">Prepared for ${esc(b.name)}</div>
+      <div>${b.addressLines.map(esc).join(', ')}</div>
+      <div style="margin-top:9mm;border-top:2px solid #ffcb50;padding-top:4mm">
+        <div>Total including GST</div><b style="font-size:22pt">${inr(d.total,2)}</b>
+        ${hasSubsidy ? `<div>After estimated subsidy, subject to approval · ${inr(d.netCost,2)}</div>` : ''}
+      </div>
+    </div>
+    <div class="cols">
+      <div class="box"><div class="label">Your system</div>${d.system.details.map(esc).join('<br>')}</div>
+      <div class="box tint"><div class="label">Proposal dates</div>
+       Prepared ${fmtDate(d.date)}<br>Valid until ${fmtDate(d.validUntil)}</div>
+    </div>
+    ${savings}
+    <h2>Next steps</h2><p>Review the equipment, pricing and scope on the following pages.
+    Contact ${esc(d.seller.name)} to confirm the proposal or request changes.</p>
+  </section>` : '';
   const page1 = `<section class="page">
     <div class="head">
       ${sellerHeader(d.seller)}
@@ -145,5 +166,5 @@ export function renderQuotationHtml(d: QuotationDoc): string {
     <span>${[se.name, se.phone, se.email].filter(Boolean).map(esc).join(' · ')} · Quotation ${esc(d.number)} v${d.version}</span>
     <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div></template>`;
 
-  return page(`Quotation ${d.number} v${d.version}`, CSS, page1 + page2 + footer);
+  return page(`Quotation ${d.number} v${d.version}`, CSS, cover + page1 + page2 + footer);
 }

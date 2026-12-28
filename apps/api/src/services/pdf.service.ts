@@ -16,7 +16,7 @@ export async function quotationDoc(ctx: Ctx, quotationId: string, versionNo: num
     where: { quotationId, version: versionNo, quotation: { companyId: ctx.companyId } },
     include: {
       quotation: true,
-      lines: { orderBy: { sortOrder: 'asc' }, include: { product: { select: { category: true } } } },
+      lines: { orderBy: { sortOrder: 'asc' } },
       milestones: { orderBy: { sortOrder: 'asc' } },
     },
   });
@@ -38,9 +38,10 @@ export async function quotationDoc(ctx: Ctx, quotationId: string, versionNo: num
     return l.kind === 'GOODS' ? { label: `${r} on ${share}% (goods)`, amount } : { label: `${r} on ${100 - Number(share)}% (services)`, amount };
   });
 
-  const moduleLine = v.lines.find((l) => l.product?.category === 'MODULE');
-  const inverterLine = v.lines.find((l) => l.product?.category === 'INVERTER');
+  const moduleLine = v.lines.find((l) => l.category === 'MODULE');
+  const inverterLine = v.lines.find((l) => l.category === 'INVERTER');
   const details = [
+    v.installedKw ? 'Installed DC capacity: ' + v.installedKw + ' kWp' : '',
     moduleLine ? `Modules: ${Number(moduleLine.quantity)} × ${moduleLine.specification ?? moduleLine.name}` : '',
     inverterLine ? `Inverter: ${inverterLine.specification ?? inverterLine.name}` : '',
     site?.roofType ? `Roof: ${site.roofType}` : '',
@@ -49,11 +50,11 @@ export async function quotationDoc(ctx: Ctx, quotationId: string, versionNo: num
 
   const addr = site ?? buyer;
   const savings = v.annualGenerationKwh && v.annualSavings && v.tariffPerUnit && snap.unitsPerKwDay
-    ? estimateSavings({ systemSizeKw: v.systemSizeKw.toString(), unitsPerKwDay: snap.unitsPerKwDay, tariffPerUnit: v.tariffPerUnit.toString(), netCost: v.netCostToCustomer.toString() })
+    ? estimateSavings({ systemSizeKw: (v.installedKw ?? v.systemSizeKw).toString(), unitsPerKwDay: snap.unitsPerKwDay, tariffPerUnit: v.tariffPerUnit.toString(), netCost: v.netCostToCustomer.toString() })
     : null;
 
   return {
-    seller, number: v.quotation.number, version: v.version, date: v.createdAt, validUntil: v.quotation.validUntil,
+    seller, number: v.quotation.number, version: v.version, date: v.createdAt, validUntil: v.validUntil,
     buyer: {
       name: buyer.name, phone: buyer.phone,
       addressLines: [[addr.addressLine1, addr.addressLine2].filter(Boolean).join(', '), `${addr.city} – ${addr.pincode}`],

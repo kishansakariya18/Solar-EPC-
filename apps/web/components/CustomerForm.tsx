@@ -31,8 +31,8 @@ export function SiteFields({ v, set }: { v: any; set: (patch: any) => void }) {
 }
 
 /** Create or edit a customer. A new customer can get their first site in the same step. */
-export function CustomerForm({ initial, onSaved }: { initial?: any; onSaved: (c: any) => void }) {
-  const [c, setC] = useState<any>(initial ?? { stateCode: '24' });
+export function CustomerForm({ initial, onSaved, preset }: { preset?: {name:string;phone:string}; initial?: any; onSaved: (c: any) => void }) {
+  const [c, setC] = useState<any>(initial ?? { stateCode: "24", ...preset });
   const [withSite, setWithSite] = useState(!initial);
   const [sameAddress, setSameAddress] = useState(true);
   const [site, setSite] = useState<any>({ label: 'Home', stateCode: '24', phase: 'SINGLE' });

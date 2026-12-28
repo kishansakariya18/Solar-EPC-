@@ -8,7 +8,7 @@ GST-correct quotations and invoices for rooftop solar EPC work. Built from the P
 apps/api        Express + TypeScript + Prisma (routes → controllers → services, zod validation)
 apps/web        Next.js app (quote builder, invoices, settings)
 packages/core   Tax engine, amount in words, kit expansion, subsidy, FY numbering (pure TS + tests)
-packages/pdf    HTML templates for the quotation (2 pages) and invoice
+packages/pdf    Standard quotations, premium proposals, invoices and payment receipts
 ```
 
 ## Run locally
@@ -75,9 +75,31 @@ To test the API image locally: `docker build -f apps/api/Dockerfile -t solar-epc
 
 Prices, kits, warranty terms, milestone percentages and the SAC code in `apps/api/prisma/seed.ts` are placeholders. Replace them with the real Phase 0 inputs, and have the CA confirm the tax settings before go-live.
 
+## Sales, installations and stock
+
+For an existing database, back it up, then run the following from the project root with the intended DATABASE_URL. The Docker API runs migrate deploy at startup. No reseed is needed.
+
+```sh
+pnpm --filter @solar-epc/api exec prisma migrate deploy
+pnpm --filter @solar-epc/api exec prisma generate
+```
+
+- **Products** — Admin enters purchase cost per selling unit before GST. Unknown costs stay blank. Admin and Accounts see estimates. Sales and proposal PDFs never receive purchase costs. Each new version saves its own cost total. Missing or mismatched units suppress the profit estimate. Earlier versions have no recorded costs.
+- **Leads** — Record enquiries and dated follow-ups, link an existing customer or create one, then start a quote. The dashboard lists due follow-ups. Stages and follow-up dates are managed manually.
+- **Quotations** — Optional monthly usage in kWh × 12 ÷ 365 ÷ daily units per kW gives a preliminary size. Verify site suitability and equipment choices separately. Kit quantities scale to requested kW. The module quantities and Wp determine installed capacity for savings and subsidy estimates. Verify eligibility on every version before selecting the subsidy checkbox. The app checks for explicitly non-DCR modules but cannot establish eligibility. Old versions inherit their last known shared validity date on migration.
+- **Sharing** — Proposal PDF adds a cover to the detailed quotation. Choose WhatsApp & download to prepare the file. Use the device share menu where supported or attach the download manually to the prefilled chat. No public links are created.
+- **Projects** — Sales or Admin starts one project per accepted or converted quotation. Starting a project fixes its source quotation against further revisions. Track stage, engineer, references and dates. Projects can be opened again from the source quotation.
+- **Inventory** — Admin records opening quantities as receipts, then dispatches to projects and records returns. Track serialized items individually from receipt to return. A serial belongs to one product. Bulk and serialized balances are separate. Stock is shared across the company.
+- **Billing** — Only the latest accepted version may generate a draft. One non-cancelled invoice of each type per quotation is supported. A full credit allows replacement. Deleting the last tax draft restores accepted status. Review current tax settings before issuing.
+- **Reports** — Conversion and estimated profit use accepted and converted quotes. Estimates exclude jobs with incomplete costs. Customer and company ledgers include tax invoices, payments and credit notes. Negative balances represent customer credits. CSV and date filters apply to ledger entries. View a payment receipt from the invoice or ledger.
+
+### Integration checks
+
+Use only a disposable PostgreSQL database with migrations applied. Set DATABASE_URL, JWT_SECRET and EPC_TEST_DATABASE=disposable. Run `pnpm --filter @solar-epc/api exec tsx test/operations.ts`. This creates a new test company and transactions on each run. Set TEST_PDF=1 and PDF_BROWSER_CHANNEL=chrome to exercise PDF rendering with local Chrome.
+
 ## Not built yet
 
 - PDF rendering runs inside the request with the local Chrome. The BullMQ job and S3 storage from the plan are still to do.
 - Credit note PDF, debit notes, user management screen, logo upload, Sentry, backups.
 - Supply-only and service-only jobs tax the whole contract at the goods or service rate, pending the CA's answer.
-- Phase 2 and 3 items (milestone billing, WhatsApp, Razorpay, e-invoicing, project tracker, reports, multi-company).
+- Phase 2 and 3 items (milestone billing, automated WhatsApp delivery, Razorpay, e-invoicing, supplier orders, refund settlement, multi-company).

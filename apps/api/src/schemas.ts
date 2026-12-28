@@ -4,6 +4,7 @@ const decimalString = z
   .union([z.string(), z.number()])
   .transform((v) => String(v).trim())
   .refine((v) => /^\d+(\.\d+)?$/.test(v), 'must be a non-negative number');
+const money = decimalString.refine(v => /^\d{1,12}(\.\d{1,2})?$/.test(v), 'use at most two decimal places');
 const optionalText = z.string().trim().optional().nullable().transform((v) => (v ? v : null));
 const stateCode = z.string().regex(/^\d{2}$/, 'must be a 2-digit GST state code');
 const gstin = z
@@ -48,7 +49,7 @@ export const productSchema = z.object({
   category: z.enum(['MODULE', 'INVERTER', 'STRUCTURE', 'CABLE_DC', 'CABLE_AC', 'DISTRIBUTION_BOX', 'EARTHING', 'LIGHTNING_ARRESTER', 'NET_METER', 'BATTERY', 'SERVICE', 'OTHER']),
   brand: optionalText, model: optionalText, specification: optionalText,
   unit: z.enum(['NOS', 'SET', 'M', 'KW', 'JOB', 'LOT']), hsnSac: z.string().trim().min(2),
-  gstRate: decimalString, price: decimalString,
+  gstRate: decimalString, purchasePrice: money.nullable().optional(), price: money,
   wattPeak: z.coerce.number().int().positive().optional().nullable(),
   capacityKw: decimalString.optional().nullable().or(z.literal('').transform(() => null)),
   isActive: z.boolean().optional(),
@@ -77,17 +78,17 @@ export const subsidySchemeSchema = z.object({
 export const quotationVersionSchema = z.object({
   validUntil: date.optional().nullable(),
   supplyType: z.enum(['EPC_COMPOSITE', 'SUPPLY_ONLY', 'SERVICE_ONLY']).default('EPC_COMPOSITE'),
-  systemSizeKw: decimalString, panelCount: z.coerce.number().int().min(0).optional().nullable(),
+  systemSizeKw: decimalString.refine(v => /^\d+(\.\d{1,2})?$/.test(v) && Number(v)>0, "enter positive kW with up to two decimals"), panelCount: z.coerce.number().int().min(0).optional().nullable(),
   kitId: z.string().optional().nullable(),
   lines: z.array(z.object({
     productId: z.string().optional().nullable(), kind: z.enum(['GOODS', 'SERVICE']),
     name: z.string().trim().min(1), specification: optionalText, hsnSac: z.string().trim().min(2),
-    unit: z.enum(['NOS', 'SET', 'M', 'KW', 'JOB', 'LOT']), quantity: decimalString, unitPrice: decimalString,
+    unit: z.enum(['NOS', 'SET', 'M', 'KW', 'JOB', 'LOT']), quantity: decimalString.refine(v => /^\d+(\.\d{1,3})?$/.test(v) && Number(v)>0, 'enter a positive quantity with up to three decimals'), unitPrice: money,
     showPrice: z.boolean().optional(),
   })).min(1),
   // Lump-sum system price. When absent, the contract value is the sum of the lines.
-  contractValue: decimalString.optional().nullable().or(z.literal('').transform(() => null)),
-  includeSubsidy: z.boolean().default(true),
+  contractValue: money.optional().nullable().or(z.literal('').transform(() => null)),
+  includeSubsidy: z.boolean().default(false),
   tariffPerUnit: decimalString.optional().nullable().or(z.literal('').transform(() => null)),
   unitsPerKwDay: decimalString.optional().nullable().or(z.literal('').transform(() => null)),
   milestones: z.array(z.object({ label: z.string().trim().min(1), percent: decimalString })).default([]),
@@ -102,15 +103,15 @@ export const invoiceCreateSchema = z.object({
   type: z.enum(['PROFORMA', 'TAX_INVOICE']), milestoneLabel: optionalText, dueDate: date.optional().nullable(),
 });
 export const invoiceUpdateSchema = z.object({
-  contractValue: decimalString.optional(), milestoneLabel: optionalText, dueDate: date.optional().nullable(),
+  contractValue: money.optional(), milestoneLabel: optionalText, dueDate: date.optional().nullable(),
   reverseCharge: z.boolean().optional(),
 });
 export const paymentSchema = z.object({
-  amount: decimalString.refine((v) => Number(v) > 0, 'must be more than zero'), receivedOn: date,
+  amount: money.refine((v) => Number(v) > 0, 'must be more than zero'), receivedOn: date,
   mode: z.enum(['UPI', 'NEFT_RTGS', 'CHEQUE', 'CASH']), reference: optionalText, note: optionalText,
 });
 export const creditNoteSchema = z.object({
-  reason: z.string().trim().min(3), taxableValue: decimalString.refine((v) => Number(v) > 0, 'must be more than zero'),
+  reason: z.string().trim().min(3), taxableValue: money.refine((v) => Number(v) > 0, 'must be more than zero'),
 });
 
 export type QuotationVersionInput = z.infer<typeof quotationVersionSchema>;

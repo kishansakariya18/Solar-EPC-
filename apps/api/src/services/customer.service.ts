@@ -4,14 +4,14 @@ import { audit } from '../lib/audit';
 import { notFound, type Ctx } from '../lib/http';
 import type { customerSchema, siteSchema } from '../schemas';
 
-export function listCustomers(ctx: Ctx, q?: string) {
+export function listCustomers(ctx: Ctx, q?: string, skip?:number) {
   const term = q?.trim();
   return prisma.customer.findMany({
     where: {
       companyId: ctx.companyId,
       ...(term ? { OR: [{ name: { contains: term, mode: 'insensitive' } }, { phone: { contains: term } }] } : {}),
     },
-    orderBy: { createdAt: 'desc' }, take: 100,
+    orderBy: [{ createdAt: 'desc' },{id:'desc'}], skip, take: skip===undefined?100:51,
     include: { sites: true, _count: { select: { quotations: true } } },
   });
 }

@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { UNITS, UNIT_LABEL, dateInput, inr, plusDays } from '@/lib/format';
 import { useAction, useApi } from '@/lib/useApi';
+import { Profit } from './Profit';
 import { CustomerForm } from './CustomerForm';
 import { Button, Card, ErrorText, Field, Input, Loading, Modal, PageHeader, Select, Textarea } from './ui';
 
@@ -60,14 +61,16 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
   const [lines, setLines] = useState<Line[]>(
     prev?.lines.map((l: any) => ({ productId: l.productId, kind: l.kind, name: l.name, specification: l.specification ?? '', hsnSac: l.hsnSac, unit: l.unit, quantity: String(Number(l.quantity)), unitPrice: String(Number(l.unitPrice)) })) ?? [],
   );
-  const [panels, setPanels] = useState<number>(prev?.panelCount ?? 0);
-  const [lumpSum, setLumpSum] = useState(false);
-  const [contract, setContract] = useState('');
+  const [monthly,setMonthly]=useState('');
+  const [rebuild,setRebuild]=useState(!revising);
+  const [kitChosen,setKitChosen]=useState(revising);
+  const [lumpSum, setLumpSum] = useState<boolean>(()=>prev ? prev.lumpSum ?? !prev.lines.reduce((a:ReturnType<typeof D>,l:any)=>a.plus(l.amount),D(0)).eq(prev.contractValue) : false);
+  const [contract, setContract] = useState<string>(prev?.contractValue ?? '');
   const [showPrices, setShowPrices] = useState<boolean>(prev?.lines.some((l: any) => l.showPrice) ?? false);
-  const [includeSubsidy, setIncludeSubsidy] = useState(prev ? Number(prev.subsidyAmount) > 0 : true);
+  const [includeSubsidy, setIncludeSubsidy] = useState(false);
   const [tariff, setTariff] = useState(prev?.tariffPerUnit ? String(Number(prev.tariffPerUnit)) : '');
   const [unitsPerDay, setUnitsPerDay] = useState(prev?.taxSnapshot?.unitsPerKwDay ? String(Number(prev.taxSnapshot.unitsPerKwDay)) : '');
-  const [validUntil, setValidUntil] = useState(quotation?.validUntil ? dateInput(quotation.validUntil) : plusDays(30));
+  const [validUntil, setValidUntil] = useState(revising ? dateInput(prev.validUntil) : plusDays(30));
   const [milestones, setMilestones] = useState<{ label: string; percent: string }[]>(prev?.milestones.map((m: any) => ({ label: m.label, percent: String(Number(m.percent)) })) ?? []);
   const [terms, setTerms] = useState<string>(prev?.terms ?? '');
   const [notes, setNotes] = useState<string>(prev?.notes ?? '');
@@ -75,6 +78,7 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
 
   // Prefill from a customer link, the previous version's products, and company defaults.
   useEffect(() => { if (preset && !customer) { setCustomer(preset); setSiteId(preset.sites[0]?.id ?? ''); } }, [preset, customer]);
+  const manualInverter=useRef(revising);
   const prefilled = useRef(false);
   useEffect(() => {
     if (!products || prefilled.current) return;
@@ -82,13 +86,16 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
     const byCat = (cat: string) => products.filter((p) => p.category === cat);
     const used = (cat: string) => prev?.lines.map((l: any) => products.find((p) => p.id === l.productId)).find((p: any) => p?.category === cat)?.id;
     setModuleId(used('MODULE') ?? (revising ? '' : byCat('MODULE')[0]?.id ?? ''));
-    // Largest inverter that does not exceed the system size, else the smallest one.
-    const inverters = byCat('INVERTER').sort((a, b) => Number(a.capacityKw ?? 0) - Number(b.capacityKw ?? 0));
-    const fit = [...inverters].reverse().find((p) => Number(p.capacityKw ?? 0) <= Number(size)) ?? inverters[0];
-    setInverterId(used('INVERTER') ?? (revising ? '' : fit?.id ?? ''));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if(revising)setInverterId(used('INVERTER') ?? '');
   }, [products, prev, revising]);
-  useEffect(() => { if (!revising && kits?.length && !kitId) setKitId(kits[0].id); }, [kits, kitId, revising]);
+  useEffect(()=>{
+    if(manualInverter.current || !products || !isNum(size)) return;
+    const candidates=products.filter(p=>p.category==='INVERTER' && Number(p.capacityKw)>0)
+      .sort((a,b)=>Number(a.capacityKw)-Number(b.capacityKw));
+    const fit=candidates.filter(p=>Number(p.capacityKw)<=Number(size)).at(-1) ?? candidates[0];
+    if(fit)setInverterId(fit.id);
+  },[size,products]);
+  useEffect(() => { if (!kitChosen && kits?.length && !kitId) setKitId(kits[0].id); }, [kits, kitId, kitChosen]);
   useEffect(() => {
     if (!company || revising) return;
     const d = company.documentDefaults ?? {};
@@ -100,24 +107,34 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
   useEffect(() => { if (revising && company && !unitsPerDay) setUnitsPerDay(String(company.documentDefaults?.unitsPerKwDay ?? '')); }, [company, revising, unitsPerDay]);
 
   // Size, module, inverter or kit changed → refill the BOM. Skipped on first load of a revision so its saved lines stay.
-  const skipFill = useRef(revising);
+
   useEffect(() => {
     if (!products || !kits || !prefilled.current) return;
-    if (skipFill.current) { if (moduleId || inverterId || !products.length) skipFill.current = false; return; }
+    if (!rebuild) return;
     if (!isNum(size) || Number(size) <= 0) return;
     const kit = kits.find((k) => k.id === kitId);
-    const { panelCount, lines: bom } = expandKit({
+    const { lines: bom } = expandKit({
       systemSizeKw: size, module: products.find((p) => p.id === moduleId) ?? null, inverter: products.find((p) => p.id === inverterId) ?? null,
       kitItems: kit?.items.map((i: any) => ({ product: i.product, qtyMode: i.qtyMode, quantity: i.quantity, sortOrder: i.sortOrder })) ?? [],
     });
-    setPanels(panelCount);
+
     setLines(bom.map((l) => ({ productId: l.productId, kind: l.kind, name: l.name, specification: l.specification, hsnSac: l.hsnSac, unit: l.unit, quantity: l.quantity.toString(), unitPrice: l.unitPrice.toString() })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size, moduleId, inverterId, kitId, products, kits]);
+  }, [size, moduleId, inverterId, kitId, products, kits,rebuild]);
 
   const site = customer?.sites?.find((s: any) => s.id === siteId) ?? null;
   const buyerState: string | undefined = site?.stateCode ?? customer?.stateCode;
 
+  const catalog=new Map(products?.map(p=>[p.id,p]));
+  const modulesUsed=lines.filter(l=>catalog.get(l.productId)?.category==='MODULE');
+  const panels=modulesUsed.reduce((a,l)=>a+(isNum(l.quantity)?Number(l.quantity):0),0);
+  const installed=modulesUsed.reduce((a,l)=>a.plus(D(isNum(l.quantity)?l.quantity:0).times(catalog.get(l.productId)?.wattPeak || 0).div(1000)),D(0)).toString();
+  const eligible=panels>0 && supplyType==='EPC_COMPOSITE' && !modulesUsed.some(l=>{
+    const p=catalog.get(l.productId);
+    return /non[- ]?dcr/i.test([p.sku,p.name,p.specification].join(' '));
+  });
+  const recommendation=isNum(monthly)&&isNum(unitsPerDay)&&Number(unitsPerDay)>0&&Number(monthly)>0 ?
+    D(monthly).times(12).div(365).div(unitsPerDay).toDecimalPlaces(2).toString():null;
   const calc = useMemo(() => {
     const valid = lines.every((l) => isNum(l.quantity) && isNum(l.unitPrice)) && isNum(size);
     if (!valid || !taxCfg || !me) return null;
@@ -125,22 +142,29 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
     const contractValue = lumpSum && isNum(contract) ? D(contract) : linesTotal;
     try {
       const tax = computeTax({ contractValue, supplyType: supplyType as any, sellerStateCode: me.companyStateCode, buyerStateCode: buyerState ?? me.companyStateCode, config: taxCfg, systemSizeKw: size });
-      const subsidy = includeSubsidy && scheme ? computeSubsidy(size, scheme.slabs, scheme.maxAmount) : D(0);
+      const subsidy = includeSubsidy && eligible && scheme ? computeSubsidy(installed, scheme.slabs, scheme.maxAmount) : D(0);
       const net = tax.total.minus(subsidy);
-      const savings = isNum(tariff) && isNum(unitsPerDay) && Number(tariff) > 0 ? estimateSavings({ systemSizeKw: size, unitsPerKwDay: unitsPerDay, tariffPerUnit: tariff, netCost: net }) : null;
-      return { linesTotal, contractValue, tax, subsidy, net, savings };
+      const savings = isNum(tariff) && isNum(unitsPerDay) && Number(tariff) > 0 ? estimateSavings({ systemSizeKw: panels ? installed : size, unitsPerKwDay: unitsPerDay, tariffPerUnit: tariff, netCost: net }) : null;
+      let amount=D(0),missing=0;
+      for(const l of lines){
+        const product=products?.find(p=>p.id===l.productId);
+        if(product?.cost && product.unit===l.unit) amount=amount.plus(lineAmount(l.quantity,product.cost.price));
+        else missing++;
+      }
+      return { linesTotal, contractValue, tax, subsidy, net, savings,estimate:{amount:amount.toString(),missing} };
     } catch { return null; }
-  }, [lines, size, taxCfg, me, lumpSum, contract, supplyType, buyerState, includeSubsidy, scheme, tariff, unitsPerDay]);
+  }, [lines, size, taxCfg, me, lumpSum, contract, supplyType, buyerState, includeSubsidy, scheme, tariff, unitsPerDay,eligible,installed,panels,products]);
 
   const patch = (i: number, p: Partial<Line>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
   const milestoneTotal = milestones.reduce((a, m) => a + (Number(m.percent) || 0), 0);
 
   const save = () => run(async () => {
+    if (prev && Number(prev.subsidyAmount)>0 && !includeSubsidy && !confirm('Save this revision without the previous subsidy estimate?')) return;
     if (!customer) throw new Error('Pick a customer first');
     const body: any = {
       validUntil: validUntil || null, supplyType, systemSizeKw: size, panelCount: panels || null, kitId: kitId || null,
       lines: lines.map((l) => ({ ...l, showPrice: showPrices })),
-      contractValue: lumpSum && contract ? contract : null, includeSubsidy,
+      contractValue: lumpSum && contract ? contract : null, includeSubsidy: includeSubsidy && eligible,
       tariffPerUnit: tariff || null, unitsPerKwDay: unitsPerDay || null, milestones, terms, notes,
     };
     if (revising) {
@@ -187,20 +211,22 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
 
           <Card title="2. System">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="System size (kW)"><Input required inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value)} /></Field>
+              <Field label="Monthly usage (kWh, optional)" hint="Estimate based on generation units per kW per day below"><Input inputMode="decimal" value={monthly} onChange={e=>setMonthly(e.target.value)}/></Field>
+              <div className="self-center text-sm text-muted">{recommendation ? <Button type="button" variant="outline" onClick={()=>{setRebuild(true);setSize(recommendation)}}>Use estimate · {recommendation} kW</Button> : 'Enter consumption for a size estimate.'}</div>
+              <Field label="System size (kW)"><Input required inputMode="decimal" value={size} onChange={(e) => {setRebuild(true);setSize(e.target.value)}} /></Field>
               <Field label="Supply type">
                 <Select value={supplyType} onChange={(e) => setSupplyType(e.target.value)}>
                   <option value="EPC_COMPOSITE">Supply + installation (EPC)</option><option value="SUPPLY_ONLY">Supply only</option><option value="SERVICE_ONLY">Installation only</option>
                 </Select>
               </Field>
               <Field label="Module" hint={panels ? `${panels} panels for ${size} kW` : undefined}>
-                <Select value={moduleId} onChange={(e) => setModuleId(e.target.value)}><option value="">None</option>{modules.map((p) => <option key={p.id} value={p.id}>{p.wattPeak} Wp — {p.brand ?? p.specification}</option>)}</Select>
+                <Select value={moduleId} onChange={(e) => {setRebuild(true);setModuleId(e.target.value)}}><option value="">None</option>{modules.map((p) => <option key={p.id} value={p.id}>{p.wattPeak} Wp — {p.brand ?? p.specification}</option>)}</Select>
               </Field>
               <Field label="Inverter">
-                <Select value={inverterId} onChange={(e) => setInverterId(e.target.value)}><option value="">None</option>{inverters.map((p) => <option key={p.id} value={p.id}>{p.capacityKw ? `${Number(p.capacityKw)} kW — ` : ''}{p.brand ?? p.specification}</option>)}</Select>
+                <Select value={inverterId} onChange={(e) => {manualInverter.current=true;setRebuild(true);setInverterId(e.target.value)}}><option value="">None</option>{inverters.map((p) => <option key={p.id} value={p.id}>{p.capacityKw ? `${Number(p.capacityKw)} kW — ` : ''}{p.brand ?? p.specification}</option>)}</Select>
               </Field>
               <Field label="Kit" className="sm:col-span-2" hint="Changing size, module, inverter or kit refills the lines below.">
-                <Select value={kitId} onChange={(e) => setKitId(e.target.value)}><option value="">No kit</option>{kits.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</Select>
+                <Select value={kitId} onChange={(e) => {setRebuild(true);setKitChosen(true);setKitId(e.target.value)}}><option value="">No kit</option>{kits.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</Select>
               </Field>
             </div>
           </Card>
@@ -234,7 +260,7 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
                 {lumpSum && <Field label="System price before GST (₹)" className="mt-2 max-w-xs"><Input inputMode="decimal" value={contract} onChange={(e) => setContract(e.target.value)} /></Field>}
               </div>
               <Field label="Valid until"><Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
-              <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={includeSubsidy} onChange={(e) => setIncludeSubsidy(e.target.checked)} /> Show subsidy{scheme ? ` (${scheme.name})` : ''}</label>
+              <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" disabled={!eligible || !scheme} checked={includeSubsidy && eligible && !!scheme} onChange={(e) => setIncludeSubsidy(e.target.checked)} /> I verified eligibility · show subsidy{scheme ? ` (${scheme.name})` : ''}</label>
               <Field label="Electricity tariff (₹ per unit)" hint="Leave empty to hide the savings block"><Input inputMode="decimal" value={tariff} onChange={(e) => setTariff(e.target.value)} /></Field>
               <Field label="Generation (units per kW per day)"><Input inputMode="decimal" value={unitsPerDay} onChange={(e) => setUnitsPerDay(e.target.value)} /></Field>
             </div>
@@ -268,8 +294,10 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
             <div className="flex justify-between bg-navy px-3 py-3 font-semibold text-white"><span>Effective cost</span><span className="tabular-nums">{calc ? inr(calc.net.toString(), 0) : '—'}</span></div>
           </div>
           {calc && <p className="text-xs text-muted">{calc.tax.isInterState ? 'Inter-state supply: IGST applies.' : 'Intra-state supply: CGST + SGST.'}{calc.savings ? ` Est. ${Number(calc.savings.annualGenerationKwh).toLocaleString('en-IN')} units/yr, payback ${calc.savings.paybackYears ?? '—'} years.` : ''}</p>}
+          {panels>0 && <div className="rounded-lg border border-line bg-white p-3 text-sm"><b>{panels} panels · {installed} kWp installed</b><p className="text-muted">Requested {size} kW. Kit scales to requested size. Savings and subsidy use panel capacity.</p></div>}
+          {calc && me?.role!=='SALES' && <Profit value={calc.contractValue.toString()} estimate={calc.estimate}/>}
           <ErrorText>{error}</ErrorText>
-          <Button type="submit" className="w-full" disabled={busy || !customer || !calc || lines.length === 0 || (milestones.length > 0 && milestoneTotal !== 100)}>
+          <Button type="submit" className="w-full" disabled={busy || !customer || !calc || (lumpSum && !isNum(contract)) || lines.length === 0 || (milestones.length > 0 && milestoneTotal !== 100)}>
             {busy ? 'Saving…' : revising ? `Save as version ${prev.version + 1}` : 'Save quotation'}
           </Button>
           {!customer && <p className="text-center text-xs text-muted">Pick a customer to save.</p>}
