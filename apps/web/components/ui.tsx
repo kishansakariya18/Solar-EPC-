@@ -38,9 +38,9 @@ export function Field({ label, hint, children, className }: { label: string; hin
   );
 }
 
-export function Card({ title, action, children, className }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Card({ id, title, action, children, className }: { id?: string; title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cx('min-w-0 rounded-lg border border-line bg-white', className)}>
+    <section id={id} className={cx('min-w-0 rounded-lg border border-line bg-white', className)}>
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <h2 className="font-display text-base font-semibold text-navy">{title}</h2>
@@ -59,7 +59,7 @@ const TONES: Record<string, string> = {
 };
 export function Badge({ status }: { status: string }) {
   return (
-    <span className={cx('inline-block rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap', TONES[status] ?? 'bg-slate-100 text-slate-700')}>
+    <span className={cx('inline-flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap', TONES[status] ?? 'bg-slate-100 text-slate-700')}>
       {status.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}
     </span>
   );
@@ -108,9 +108,9 @@ export const ErrorText = ({ children }: { children?: string | null }) =>
 
 export function PageHeader({ title, sub, children }: { title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="font-display text-xl font-bold text-navy sm:text-2xl">{title}</h1>
+        <h1 className="font-display text-2xl font-bold text-navy sm:text-3xl">{title}</h1>
         {sub && <div className="mt-0.5 text-sm text-muted">{sub}</div>}
       </div>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
@@ -118,4 +118,4 @@ export function PageHeader({ title, sub, children }: { title: string; sub?: Reac
   );
 }
 
-export const Loading = () => <p className="py-10 text-center text-sm text-muted">Loading…</p>;
+export const Loading = () => <div role="status" className="space-y-4 p-4 motion-safe:animate-pulse"><span className="sr-only">Loading…</span><div className="h-8 w-48 rounded-lg bg-slate-200"/><div className="h-32 rounded-xl bg-slate-200"/></div>;

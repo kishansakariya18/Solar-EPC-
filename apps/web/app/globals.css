@@ -12,5 +12,160 @@
   --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
 }
 
-body { background: #f6f8fa; color: var(--color-ink); font-family: var(--font-sans); }
-.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+body {
+  background: #f6f8fa;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@theme {
+  --color-navy: #101f38;
+  --color-navy-soft: #203958;
+  --color-line: #dfe5ed;
+  --color-tint: #f2f5fa;
+  --color-muted: #52647b;
+  --color-ink: #182941;
+  --color-amber: #ffbd43;
+}
+body {
+  background: #f5f7fb;
+}
+button:not(:disabled) {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #60a5fa;
+  outline-offset: 2px;
+}
+.sun {
+  display: grid;
+  place-items: center;
+  background: #ffbf42;
+  color: #101f38;
+  border-radius: 12px;
+  min-width: 39px;
+  height: 39px;
+  font: 28px system-ui;
+}
+.navitem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  color: #ced9e9;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 9px;
+  margin-bottom: 2px;
+}
+.navitem:hover {
+  background: #ffffff12;
+}
+.navitem[aria-current] {
+  background: #25416a;
+  color: white;
+}
+.navitem[aria-current] svg {
+  color: #ffbf42;
+}
+h1 {
+  letter-spacing: -0.035em;
+}
+main section.rounded-lg,
+.metric {
+  border-radius: 16px;
+  box-shadow: 0 2px 5px #0f254008;
+}
+main section > header {
+  padding: 17px 20px;
+}
+main :is(input, select, textarea, button).rounded-md {
+  border-radius: 9px;
+}
+main button.bg-navy,
+.primary {
+  background: #235dde;
+  box-shadow: 0 2px 4px #1d4ed521;
+}
+main button.bg-navy:hover,
+.primary:hover {
+  background: #194bbd;
+}
+main a.underline {
+  color: #2056be;
+  text-decoration: none;
+}
+main a.underline:hover {
+  text-decoration: underline;
+}
+thead {
+  background: #f5f7fb;
+}
+th {
+  letter-spacing: 0.025em;
+}
+table tbody tr:hover {
+  background: #f6f9ff;
+}
+table :is(td, th) {
+  padding-block: 13px;
+}
+.metric {
+  position: relative;
+  overflow: hidden;
+}
+.metric:hover {
+  border-color: #92b4ee;
+}
+.metric strong {
+  overflow-wrap: anywhere;
+}
+.login {
+  background: radial-gradient(ellipse at 80% 110%, #315c83, transparent 70%), #101f38;
+}
+.login form {
+  box-shadow: 0 25px 70px #040e2170;
+}
+.quote section,
+.quote aside {
+  scroll-margin-top: 76px;
+}
+@media (width<48rem) {
+  .dock {
+    position: fixed;
+    bottom: 0;
+    inset-inline: 0;
+    display: flex;
+    justify-content: space-around;
+    background: white;
+    border-top: 1px solid #dae2ef;
+    z-index: 30;
+    padding: 5px 0 calc(5px + env(safe-area-inset-bottom));
+  }
+  .dock .navitem {
+    flex-direction: column;
+    color: #52647b;
+    font-size: 10px;
+    gap: 4px;
+    padding: 7px 3px;
+  }
+  .dock .navitem[aria-current],
+  .dock .navitem[aria-current] svg {
+    background: white;
+    color: #2056be;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  main section > header {
+    flex-wrap: wrap;
+    padding: 14px;
+  }
+}

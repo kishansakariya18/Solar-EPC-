@@ -14,15 +14,15 @@ export default function LoginPage() {
   useEffect(() => { if (me) router.replace('/'); }, [me, router]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
+    <main className="login flex min-h-screen items-center justify-center p-4">
       <form
-        className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-white p-6"
+        className="w-full max-w-md space-y-5 rounded-2xl sm:p-10 border border-line bg-white p-6"
         onSubmit={(e) => { e.preventDefault(); run(() => login(email, password)); }}
       >
         <div>
-          <div className="mb-3 h-1 w-12 rounded bg-amber" />
-          <h1 className="font-display text-2xl font-bold text-navy">Solar EPC</h1>
-          <p className="text-sm text-muted">Quotations and invoices</p>
+          <div className="mb-7 flex items-center gap-3 font-semibold"><span className="sun">☀</span>Nayara Solar Energy</div>
+          <h1 className="font-display text-2xl font-bold text-navy">Welcome back</h1>
+          <p className="text-sm text-muted">Sign in to your Solar EPC workspace.</p>
         </div>
         <Field label="Email"><Input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password"><Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>

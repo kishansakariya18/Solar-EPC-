@@ -186,12 +186,15 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
   })) ?? [];
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); save(); }}>
+    <form className="quote" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <PageHeader title={revising ? `Revise ${quotation.number}` : 'New quotation'} sub={revising ? `Saves as version ${prev.version + 1}. Version ${prev.version} stays as it is.` : 'Size and kit fill the bill of materials; adjust anything before saving.'} />
+      <nav aria-label="Quotation sections" className="sticky top-0 z-20 mb-4 flex gap-2 overflow-x-auto border-b border-line bg-[#f5f7fb] py-2">
+        {['Customer','System','Materials','Pricing','Review'].map((step,i)=><a key={step} href={'#step-'+i} className="flex shrink-0 items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold hover:bg-blue-50"><span className="grid size-5 place-items-center rounded-full bg-blue-100 text-blue-800">{i+1}</span>{step}</a>)}
+      </nav>
       <ErrorText>{taxError}</ErrorText>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="space-y-4">
-          <Card title="1. Customer and site">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-4">
+          <Card id="step-0" title="1. Customer and site">
             {!customer ? <CustomerPicker onPick={(c) => { setCustomer(c); setSiteId(c.sites?.[0]?.id ?? ''); }} /> : (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="text-sm">
@@ -209,10 +212,13 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
             )}
           </Card>
 
-          <Card title="2. System">
+          <Card id="step-1" title="2. System">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Monthly usage (kWh, optional)" hint="Estimate based on generation units per kW per day below"><Input inputMode="decimal" value={monthly} onChange={e=>setMonthly(e.target.value)}/></Field>
               <div className="self-center text-sm text-muted">{recommendation ? <Button type="button" variant="outline" onClick={()=>{setRebuild(true);setSize(recommendation)}}>Use estimate · {recommendation} kW</Button> : 'Enter consumption for a size estimate.'}</div>
+              <div className="col-span-full flex flex-wrap items-center gap-2 text-xs text-muted">Quick size
+                {['3','5','6','10'].map(v=><button key={v} type="button" aria-pressed={size===v} className="rounded-lg border border-line px-3 py-2 aria-pressed:bg-blue-600 aria-pressed:text-white" onClick={()=>{setRebuild(true);setSize(v)}}>{v} kW</button>)}
+              </div>
               <Field label="System size (kW)"><Input required inputMode="decimal" value={size} onChange={(e) => {setRebuild(true);setSize(e.target.value)}} /></Field>
               <Field label="Supply type">
                 <Select value={supplyType} onChange={(e) => setSupplyType(e.target.value)}>
@@ -231,7 +237,7 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
             </div>
           </Card>
 
-          <Card title="3. Bill of materials" action={<Button type="button" size="sm" variant="outline" onClick={() => setLines([...lines, { productId: null, kind: 'GOODS', name: '', specification: '', hsnSac: taxCfg?.goodsHsn ?? '', unit: 'NOS', quantity: '1', unitPrice: '0' }])}>Add line</Button>}>
+          <Card id="step-2" title="3. Bill of materials" action={<Button type="button" size="sm" variant="outline" onClick={() => setLines([...lines, { productId: null, kind: 'GOODS', name: '', specification: '', hsnSac: taxCfg?.goodsHsn ?? '', unit: 'NOS', quantity: '1', unitPrice: '0' }])}>Add line</Button>}>
             <div className="hidden grid-cols-12 gap-2 px-2 text-xs text-muted sm:grid"><span className="col-span-5">Item</span><span className="col-span-7">Specification / make</span></div>
             <div className="space-y-2">
               {lines.map((l, i) => (
@@ -253,7 +259,7 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
             </div>
           </Card>
 
-          <Card title="4. Price, validity and terms">
+          <Card id="step-3" title="4. Price, validity and terms">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={lumpSum} onChange={(e) => { setLumpSum(e.target.checked); if (e.target.checked && calc) setContract(calc.linesTotal.toString()); }} /> Quote a lump-sum system price instead of the lines total</label>
@@ -284,7 +290,7 @@ export function QuoteBuilder({ quotation, initialCustomerId }: { quotation?: any
           </Card>
         </div>
 
-        <aside className="space-y-3 lg:sticky lg:top-6">
+        <aside id="step-4" className="space-y-3 xl:sticky xl:top-20"><h2 className="font-semibold">Quotation summary</h2>
           <div className="overflow-hidden rounded-lg border border-line bg-white text-sm">
             <Row label={supplyType === 'SERVICE_ONLY' ? 'Service charges' : 'System price'} value={calc ? inr(calc.contractValue.toString()) : '—'} />
             {taxRows.map((r) => <Row key={r.label} label={r.label} value={inr(r.amount.toString())} />)}
